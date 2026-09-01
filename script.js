@@ -48,6 +48,44 @@ let sessionComplete = false;
 let lastScrollIndex = -1;
 let lastScrollSessionComplete = false;
 
+const SINGLE_WORD_ALIASES = {
+  "you've": ["you"],
+  "you're": ["you", "are", "you are"],
+  "i'm": ["i", "am", "i am"],
+  "we're": ["we", "are", "we are"],
+  "they're": ["they", "are", "they are"],
+  "it's": ["it", "is", "it is"],
+  "i'll": ["i", "will", "i will"],
+  "can't": ["cannot"],
+  "don't": ["do", "not", "do not"],
+  "doesn't": ["does", "not", "does not"],
+  "didn't": ["did", "not", "did not"],
+  "won't": ["will", "not", "will not"],
+  "isn't": ["is", "not", "is not"],
+  "aren't": ["are", "not", "are not"],
+  "i've": ["i", "have", "i have"],
+  "i'd": ["i", "would", "i would"],
+  "let's": ["let", "us", "let us"],
+};
+
+const MULTI_WORD_ALIASES = {
+  "i am": ["i'm"],
+  "you are": ["you're"],
+  "we are": ["we're"],
+  "they are": ["they're"],
+  "it is": ["it's"],
+  "i will": ["i'll"],
+  "do not": ["don't"],
+  "does not": ["doesn't"],
+  "did not": ["didn't"],
+  "will not": ["won't"],
+  "is not": ["isn't"],
+  "are not": ["aren't"],
+  "i have": ["i've"],
+  "i would": ["i'd"],
+  "let us": ["let's"],
+};
+
 function normalizeWord(word = "") {
   return String(word)
     .toLowerCase()
@@ -57,6 +95,95 @@ function normalizeWord(word = "") {
     .trim();
 }
 
+function getWordCompatibilityVariants(word = "") {
+  const normalized = normalizeWord(word);
+  const variants = new Set([normalized]);
+
+  if (!normalized) {
+    return variants;
+  }
+
+  const compact = normalized.replace(/[’']/g, "");
+  if (compact !== normalized) {
+    variants.add(compact);
+  }
+
+  Object.entries(SINGLE_WORD_ALIASES).forEach(([aliasKey, aliasValues]) => {
+    if (normalized === aliasKey || normalized === aliasKey.replace(/[’']/g, "")) {
+      aliasValues.forEach((variant) => {
+        variants.add(normalizeWord(variant));
+      });
+    }
+  });
+
+  if (normalized in SINGLE_WORD_ALIASES) {
+    SINGLE_WORD_ALIASES[normalized].forEach((variant) => {
+      variants.add(normalizeWord(variant));
+    });
+  }
+
+  const lookup = Object.keys(SINGLE_WORD_ALIASES).find(
+    (key) => normalizeWord(key) === normalized,
+  );
+
+  if (lookup && SINGLE_WORD_ALIASES[lookup]) {
+    SINGLE_WORD_ALIASES[lookup].forEach((variant) => {
+      variants.add(normalizeWord(variant));
+    });
+  }
+
+  return variants;
+}
+
+function getPhraseCompatibilityVariants(wordsSequence = []) {
+  const sequence = wordsSequence.map((value) => normalizeWord(value)).filter(Boolean);
+  const variants = new Set(sequence.join(" ") ? [sequence.join(" ")] : []);
+
+  if (!sequence.length) {
+    return variants;
+  }
+
+  const joined = sequence.join(" ");
+  const compactJoined = joined.replace(/[’']/g, "");
+
+  if (compactJoined !== joined) {
+    variants.add(compactJoined);
+  }
+
+  Object.entries(MULTI_WORD_ALIASES).forEach(([phraseKey, aliasValues]) => {
+    if (joined === phraseKey || joined === phraseKey.replace(/[’']/g, "")) {
+      aliasValues.forEach((alias) => {
+        variants.add(normalizeWord(alias));
+      });
+    }
+  });
+
+  const phraseEntry = Object.keys(MULTI_WORD_ALIASES).find(
+    (phrase) => normalizeWord(phrase) === joined,
+  );
+
+  if (phraseEntry && MULTI_WORD_ALIASES[phraseEntry]) {
+    MULTI_WORD_ALIASES[phraseEntry].forEach((alias) => {
+      variants.add(normalizeWord(alias));
+    });
+  }
+
+  return variants;
+}
+
+function areWordsCompatible(firstWord = "", secondWord = "") {
+  const firstVariants = getWordCompatibilityVariants(firstWord);
+  const secondVariants = getWordCompatibilityVariants(secondWord);
+
+  for (const variant of firstVariants) {
+    if (secondVariants.has(variant)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function getSpeechWords(transcript = "") {
   return String(transcript)
     .split(/\s+/)
@@ -64,7 +191,7 @@ function getSpeechWords(transcript = "") {
     .filter(Boolean);
 }
 
-function matchWords(spokenWords, startIndex = currentIndex) {
+function findBestMatch(spokenWords, startIndex = currentIndex, maxLookAhead = 5) {
   if (!spokenWords.length || startIndex >= words.length) {
     return {
       matchedCount: 0,
@@ -72,38 +199,85 @@ function matchWords(spokenWords, startIndex = currentIndex) {
       heardWord: "",
       matched: false,
       previewIndex: startIndex,
+      matchType: "no-match",
     };
   }
 
-  let matchedCount = 0;
-  let expectedWord = "";
-  let heardWord = "";
+  let bestMatch = {
+    matchedCount: 0,
+    expectedWord: "",
+    heardWord: "",
+    matched: false,
+    previewIndex: startIndex,
+    matchType: "no-match",
+  };
 
-  for (let i = 0; i < spokenWords.length; i++) {
-    const scriptWord = words[startIndex + i];
-    const spokenWord = spokenWords[i];
+  const anchorLimit = Math.min(words.length, startIndex + maxLookAhead + 1);
 
-    if (!scriptWord) {
-      break;
+  for (let anchorIndex = startIndex; anchorIndex < anchorLimit; anchorIndex += 1) {
+    let matchedCount = 0;
+    let expectedWord = "";
+    let heardWord = "";
+    let matchType = "no-match";
+
+    for (let i = 0; i < spokenWords.length; i += 1) {
+      const scriptWord = words[anchorIndex + i];
+      const spokenWord = spokenWords[i];
+
+      if (!scriptWord || !spokenWord) {
+        break;
+      }
+
+      const scriptPhrase = words
+        .slice(anchorIndex, Math.min(anchorIndex + 2, words.length))
+        .map((item) => normalizeWord(item))
+        .filter(Boolean);
+      const phraseVariants = getPhraseCompatibilityVariants(scriptPhrase);
+      const scriptNormalized = normalizeWord(scriptWord);
+      const spokenNormalized = normalizeWord(spokenWord);
+      const exactMatch = scriptNormalized === spokenNormalized;
+      const aliasMatch = areWordsCompatible(scriptWord, spokenWord);
+      const phraseMatch =
+        scriptPhrase.length > 1 &&
+        i === 0 &&
+        spokenWords.length === 1 &&
+        phraseVariants.has(spokenNormalized);
+
+      if (phraseMatch) {
+        matchedCount += scriptPhrase.length;
+        expectedWord = scriptPhrase.join(" ");
+        heardWord = spokenNormalized;
+        matchType = "alias";
+        break;
+      }
+
+      if (!exactMatch && !aliasMatch) {
+        break;
+      }
+
+      matchedCount += 1;
+      expectedWord = scriptNormalized;
+      heardWord = spokenNormalized;
+      matchType = exactMatch ? "exact" : "alias";
     }
 
-    expectedWord = normalizeWord(scriptWord);
-    heardWord = normalizeWord(spokenWord);
-
-    if (expectedWord === heardWord) {
-      matchedCount += 1;
-    } else {
-      break;
+    if (matchedCount > bestMatch.matchedCount) {
+      bestMatch = {
+        matchedCount,
+        expectedWord,
+        heardWord,
+        matched: matchedCount > 0,
+        previewIndex: anchorIndex + matchedCount,
+        matchType,
+      };
     }
   }
 
-  return {
-    matchedCount,
-    expectedWord,
-    heardWord,
-    matched: matchedCount > 0,
-    previewIndex: startIndex + matchedCount,
-  };
+  return bestMatch;
+}
+
+function matchWords(spokenWords, startIndex = currentIndex) {
+  return findBestMatch(spokenWords, startIndex, 5);
 }
 
 function getProgressSnapshot() {
@@ -157,7 +331,7 @@ function getDebugWord(index) {
   return normalizeWord(words[index]);
 }
 
-function updateDebug(expectedWord, heardWord, matched) {
+function updateDebug(expectedWord, heardWord, matched, matchType = "no-match") {
   if (!debugInfo) return;
 
   const committedWord = getDebugWord(currentIndex);
@@ -165,7 +339,64 @@ function updateDebug(expectedWord, heardWord, matched) {
   const expectedText = expectedWord || committedWord;
   const heardText = heardWord || "—";
 
-  debugInfo.textContent = `Committed: ${committedWord} | Interim: ${previewWord} | Current index: ${currentIndex} | Predicted index: ${previewIndex} | Match: ${matched ? "✓" : "✗"} | Expected: ${expectedText} | Heard: ${heardText}`;
+  debugInfo.textContent = `Committed: ${committedWord} | Interim: ${previewWord} | Current index: ${currentIndex} | Predicted index: ${previewIndex} | Match: ${matched ? "✓" : "✗"} | Type: ${matchType} | Expected: ${expectedText} | Heard: ${heardText}`;
+}
+
+function getFocusRange(index = currentIndex) {
+  if (!words.length) {
+    return { start: 0, end: 0 };
+  }
+
+  const boundedIndex = Math.min(Math.max(index, 0), words.length - 1);
+  const targetWindow = Math.min(3, words.length);
+
+  if (words.length <= targetWindow) {
+    return { start: 0, end: words.length - 1 };
+  }
+
+  let start = Math.max(0, boundedIndex - 1);
+  let end = Math.min(words.length - 1, boundedIndex + 1);
+
+  if (end - start + 1 < targetWindow) {
+    if (start === 0) {
+      end = Math.min(words.length - 1, targetWindow - 1);
+    } else if (end === words.length - 1) {
+      start = Math.max(0, words.length - targetWindow);
+    }
+  }
+
+  if (end - start + 1 > targetWindow) {
+    if (boundedIndex - start > end - boundedIndex) {
+      end = Math.min(words.length - 1, start + targetWindow - 1);
+    } else {
+      start = Math.max(0, end - targetWindow + 1);
+    }
+  }
+
+  return { start, end };
+}
+
+function updatePhraseFocus() {
+  if (!display) return;
+
+  const spans = display.querySelectorAll(".word");
+
+  if (!spans.length) {
+    return;
+  }
+
+  const focusIndex = sessionComplete
+    ? words.length - 1
+    : Math.max(currentIndex, previewIndex);
+  const focusRange = getFocusRange(focusIndex);
+
+  spans.forEach((span, index) => {
+    if (index >= focusRange.start && index <= focusRange.end) {
+      span.classList.add("focus-phrase");
+    } else {
+      span.classList.remove("focus-phrase");
+    }
+  });
 }
 
 function scrollToCurrentWord() {
@@ -220,13 +451,20 @@ function updateHighlight() {
   const targetIndex = sessionComplete
     ? words.length - 1
     : Math.max(currentIndex, previewIndex);
+  const focusRange = getFocusRange(targetIndex);
 
   spans.forEach((span, index) => {
     span.className = "word";
 
     if (index < currentIndex) {
       span.classList.add("completed");
-    } else if (index === targetIndex && !sessionComplete) {
+    }
+
+    if (index >= focusRange.start && index <= focusRange.end) {
+      span.classList.add("focus-phrase");
+    }
+
+    if (!sessionComplete && index === targetIndex) {
       span.classList.add("current");
     }
   });
@@ -235,6 +473,7 @@ function updateHighlight() {
     spans.forEach((span) => span.classList.add("completed"));
   }
 
+  updatePhraseFocus();
   scrollToCurrentWord();
 }
 
@@ -298,19 +537,19 @@ function processInterimTranscript(transcript) {
 
   lastProcessedInterimTranscript = normalizedTranscript;
 
-  const match = matchWords(spokenWords, currentIndex);
+  const match = findBestMatch(spokenWords, currentIndex, 5);
 
   if (match.matchedCount > 0) {
-    previewIndex = match.previewIndex;
+    previewIndex = Math.max(currentIndex, match.previewIndex);
     updateHighlight();
     setStatus("Listening...");
-    updateDebug(match.expectedWord, match.heardWord, true);
+    updateDebug(match.expectedWord, match.heardWord, true, match.matchType);
     return;
   }
 
   previewIndex = currentIndex;
   updateHighlight();
-  updateDebug("", spokenWords[0] || "", false);
+  updateDebug("", spokenWords[0] || "", false, "no-match");
 }
 
 function processFinalTranscript(transcript) {
@@ -335,7 +574,7 @@ function processFinalTranscript(transcript) {
 
   lastProcessedFinalTranscript = normalizedTranscript;
 
-  const match = matchWords(spokenWords, currentIndex);
+  const match = findBestMatch(spokenWords, currentIndex, 5);
 
   if (match.matchedCount > 0) {
     currentIndex += match.matchedCount;
@@ -350,7 +589,12 @@ function processFinalTranscript(transcript) {
     }
   }
 
-  updateDebug(match.expectedWord, match.heardWord, match.matchedCount > 0);
+  updateDebug(
+    match.expectedWord,
+    match.heardWord,
+    match.matchedCount > 0,
+    match.matchType,
+  );
 }
 
 function initSpeechRecognition() {
