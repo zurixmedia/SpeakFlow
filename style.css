@@ -41,6 +41,13 @@ button {
   border-radius: 8px;
 }
 
+.debug-info {
+  margin-top: 10px;
+  color: #cbd5e1;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
 .transcript-label {
   margin: 0 0 8px;
   font-weight: bold;
