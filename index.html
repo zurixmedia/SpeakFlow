@@ -10,27 +10,43 @@
   </head>
 
   <body>
-    <textarea
-      id="scriptInput"
-      placeholder="Paste your speech here..."
-    ></textarea>
+    <div class="app-shell">
+      <textarea
+        id="scriptInput"
+        placeholder="Paste your speech here..."
+      ></textarea>
 
-    <div class="controls">
-      <button id="startBtn">Start</button>
-      <button id="nextBtn">Next Word</button>
-      <button id="micBtn">Start Listening</button>
+      <div class="controls">
+        <button id="startBtn" type="button">Start</button>
+        <button id="nextBtn" type="button">Next Word</button>
+        <button id="micBtn" type="button">Start Listening</button>
+        <button id="practiceAgainBtn" class="secondary-btn" type="button">
+          Practice Again
+        </button>
+      </div>
+
+      <div id="speechStatus" class="speech-status" aria-live="polite">
+        Microphone ready
+      </div>
+
+      <div class="progress-panel" aria-live="polite">
+        <div id="progressText" class="progress-text">0 / 0 words</div>
+        <div class="progress-bar" aria-hidden="true">
+          <span id="progressFill"></span>
+        </div>
+      </div>
+
+      <div id="speechTranscript" class="speech-transcript">
+        <p class="transcript-label">You said:</p>
+        <p id="transcriptText">No speech detected yet.</p>
+      </div>
+
+      <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
+
+      <div id="scriptReadingArea" class="script-reading-area">
+        <div id="scriptDisplay" class="script-display"></div>
+      </div>
     </div>
-
-    <div id="speechStatus" class="speech-status">Microphone ready</div>
-
-    <div id="speechTranscript" class="speech-transcript">
-      <p class="transcript-label">You said:</p>
-      <p id="transcriptText">No speech detected yet.</p>
-    </div>
-
-    <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
-
-    <div id="scriptDisplay"></div>
 
     <script src="script.js"></script>
   </body>

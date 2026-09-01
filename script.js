@@ -8,6 +8,14 @@ const display =
     : null;
 const micBtn =
   typeof document !== "undefined" ? document.getElementById("micBtn") : null;
+const startBtn =
+  typeof document !== "undefined" ? document.getElementById("startBtn") : null;
+const nextBtn =
+  typeof document !== "undefined" ? document.getElementById("nextBtn") : null;
+const practiceAgainBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("practiceAgainBtn")
+    : null;
 const speechStatus =
   typeof document !== "undefined"
     ? document.getElementById("speechStatus")
@@ -20,6 +28,14 @@ const debugInfo =
   typeof document !== "undefined"
     ? document.getElementById("speechDebug")
     : null;
+const progressText =
+  typeof document !== "undefined"
+    ? document.getElementById("progressText")
+    : null;
+const progressFill =
+  typeof document !== "undefined"
+    ? document.getElementById("progressFill")
+    : null;
 
 let words = [];
 let currentIndex = 0;
@@ -29,6 +45,8 @@ let isListening = false;
 let lastProcessedFinalTranscript = "";
 let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
+let lastScrollIndex = -1;
+let lastScrollSessionComplete = false;
 
 function normalizeWord(word = "") {
   return String(word)
@@ -88,6 +106,37 @@ function matchWords(spokenWords, startIndex = currentIndex) {
   };
 }
 
+function getProgressSnapshot() {
+  const totalWords = words.length;
+
+  if (!totalWords) {
+    return { displayCount: 0, totalWords: 0, percent: 0 };
+  }
+
+  const displayCount = sessionComplete
+    ? totalWords
+    : Math.min(currentIndex + 1, totalWords);
+  const percent = Math.round((displayCount / totalWords) * 100);
+
+  return { displayCount, totalWords, percent };
+}
+
+function updateProgress() {
+  const { displayCount, totalWords, percent } = getProgressSnapshot();
+
+  if (progressText) {
+    if (!totalWords) {
+      progressText.textContent = "0 / 0 words (0%)";
+    } else {
+      progressText.textContent = `${displayCount} / ${totalWords} words (${percent}%)`;
+    }
+  }
+
+  if (progressFill) {
+    progressFill.style.width = totalWords ? `${Math.min(percent, 100)}%` : "0%";
+  }
+}
+
 function setStatus(message) {
   if (speechStatus) {
     speechStatus.textContent = message;
@@ -119,10 +168,40 @@ function updateDebug(expectedWord, heardWord, matched) {
   debugInfo.textContent = `Committed: ${committedWord} | Interim: ${previewWord} | Current index: ${currentIndex} | Predicted index: ${previewIndex} | Match: ${matched ? "✓" : "✗"} | Expected: ${expectedText} | Heard: ${heardText}`;
 }
 
+function scrollToCurrentWord() {
+  if (!display || !words.length) {
+    return;
+  }
+
+  const targetIndex = sessionComplete
+    ? Math.max(words.length - 1, 0)
+    : Math.min(Math.max(currentIndex, previewIndex), words.length - 1);
+  const spans = display.querySelectorAll(".word");
+
+  if (!spans.length || targetIndex < 0 || targetIndex >= spans.length) {
+    return;
+  }
+
+  if (lastScrollIndex === targetIndex && lastScrollSessionComplete === sessionComplete) {
+    return;
+  }
+
+  spans[targetIndex].scrollIntoView({
+    behavior: "smooth",
+    block: "center",
+    inline: "nearest",
+  });
+
+  lastScrollIndex = targetIndex;
+  lastScrollSessionComplete = sessionComplete;
+}
+
 function completeSession() {
   sessionComplete = true;
   previewIndex = words.length;
+  stopListening();
   setStatus("✓ Speech complete");
+  updateProgress();
   updateHighlight();
 }
 
@@ -152,6 +231,49 @@ function updateHighlight() {
   if (sessionComplete || currentIndex >= words.length) {
     spans.forEach((span) => span.classList.add("completed"));
   }
+
+  scrollToCurrentWord();
+}
+
+function renderScript() {
+  if (!display) {
+    return;
+  }
+
+  display.innerHTML = "";
+  const scriptText = input && input.value ? input.value.trim() : "";
+  words = scriptText ? scriptText.split(/\s+/).filter(Boolean) : [];
+  currentIndex = 0;
+  previewIndex = 0;
+  lastProcessedFinalTranscript = "";
+  lastProcessedInterimTranscript = "";
+  sessionComplete = false;
+  lastScrollIndex = -1;
+  lastScrollSessionComplete = false;
+
+  if (!words.length) {
+    const emptyState = document.createElement("p");
+    emptyState.className = "empty-state";
+    emptyState.textContent = "Loading script...";
+    display.appendChild(emptyState);
+    updateProgress();
+    setStatus("Microphone ready");
+    updateDebug("", "", false);
+    return;
+  }
+
+  words.forEach((word) => {
+    const span = document.createElement("span");
+    span.textContent = word + " ";
+    span.className = "word";
+    display.appendChild(span);
+  });
+
+  display.scrollTop = 0;
+  updateHighlight();
+  updateProgress();
+  setStatus("Microphone ready");
+  updateDebug("", "", false);
 }
 
 function processInterimTranscript(transcript) {
@@ -216,6 +338,7 @@ function processFinalTranscript(transcript) {
     currentIndex += match.matchedCount;
     previewIndex = currentIndex;
     updateHighlight();
+    updateProgress();
 
     if (currentIndex >= words.length) {
       completeSession();
@@ -346,50 +469,51 @@ function stopListening() {
   }
 }
 
-if (typeof document !== "undefined") {
-  micBtn.onclick = () => {
-    if (isListening) {
-      stopListening();
-    } else {
-      startListening();
-    }
-  };
+function advanceWord() {
+  if (!words.length || sessionComplete) {
+    return;
+  }
 
-  document.getElementById("startBtn").onclick = () => {
-    display.innerHTML = "";
-
-    words = input.value.trim().split(/\s+/);
-    currentIndex = 0;
-    previewIndex = 0;
-    lastProcessedFinalTranscript = "";
-    lastProcessedInterimTranscript = "";
-    sessionComplete = false;
-
-    words.forEach((word) => {
-      const span = document.createElement("span");
-
-      span.textContent = word + " ";
-      span.className = "word";
-
-      display.appendChild(span);
-    });
-
+  if (currentIndex < words.length) {
+    currentIndex += 1;
+    previewIndex = currentIndex;
     updateHighlight();
-    setStatus("Microphone ready");
-    updateDebug("", "", false);
-  };
+    updateProgress();
+  }
 
-  document.getElementById("nextBtn").onclick = () => {
-    if (currentIndex < words.length) {
-      currentIndex++;
-      previewIndex = currentIndex;
-      updateHighlight();
-    }
+  if (currentIndex >= words.length) {
+    completeSession();
+  }
+}
 
-    if (currentIndex >= words.length) {
-      completeSession();
-    }
-  };
+if (typeof document !== "undefined") {
+  if (micBtn) {
+    micBtn.onclick = () => {
+      if (isListening) {
+        stopListening();
+      } else {
+        startListening();
+      }
+    };
+  }
+
+  if (startBtn) {
+    startBtn.onclick = () => {
+      renderScript();
+    };
+  }
+
+  if (nextBtn) {
+    nextBtn.onclick = () => {
+      advanceWord();
+    };
+  }
+
+  if (practiceAgainBtn) {
+    practiceAgainBtn.onclick = () => {
+      renderScript();
+    };
+  }
 
   recognition = initSpeechRecognition();
 }
@@ -402,5 +526,7 @@ if (typeof module !== "undefined") {
     processFinalTranscript,
     processInterimTranscript,
     updateHighlight,
+    updateProgress,
+    renderScript,
   };
 }
