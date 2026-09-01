@@ -182,7 +182,10 @@ function scrollToCurrentWord() {
     return;
   }
 
-  if (lastScrollIndex === targetIndex && lastScrollSessionComplete === sessionComplete) {
+  if (
+    lastScrollIndex === targetIndex &&
+    lastScrollSessionComplete === sessionComplete
+  ) {
     return;
   }
 
