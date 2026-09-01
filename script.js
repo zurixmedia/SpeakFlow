@@ -109,7 +109,10 @@ function getWordCompatibilityVariants(word = "") {
   }
 
   Object.entries(SINGLE_WORD_ALIASES).forEach(([aliasKey, aliasValues]) => {
-    if (normalized === aliasKey || normalized === aliasKey.replace(/[’']/g, "")) {
+    if (
+      normalized === aliasKey ||
+      normalized === aliasKey.replace(/[’']/g, "")
+    ) {
       aliasValues.forEach((variant) => {
         variants.add(normalizeWord(variant));
       });
@@ -136,7 +139,9 @@ function getWordCompatibilityVariants(word = "") {
 }
 
 function getPhraseCompatibilityVariants(wordsSequence = []) {
-  const sequence = wordsSequence.map((value) => normalizeWord(value)).filter(Boolean);
+  const sequence = wordsSequence
+    .map((value) => normalizeWord(value))
+    .filter(Boolean);
   const variants = new Set(sequence.join(" ") ? [sequence.join(" ")] : []);
 
   if (!sequence.length) {
@@ -191,7 +196,11 @@ function getSpeechWords(transcript = "") {
     .filter(Boolean);
 }
 
-function findBestMatch(spokenWords, startIndex = currentIndex, maxLookAhead = 5) {
+function findBestMatch(
+  spokenWords,
+  startIndex = currentIndex,
+  maxLookAhead = 5,
+) {
   if (!spokenWords.length || startIndex >= words.length) {
     return {
       matchedCount: 0,
@@ -214,7 +223,11 @@ function findBestMatch(spokenWords, startIndex = currentIndex, maxLookAhead = 5)
 
   const anchorLimit = Math.min(words.length, startIndex + maxLookAhead + 1);
 
-  for (let anchorIndex = startIndex; anchorIndex < anchorLimit; anchorIndex += 1) {
+  for (
+    let anchorIndex = startIndex;
+    anchorIndex < anchorLimit;
+    anchorIndex += 1
+  ) {
     let matchedCount = 0;
     let expectedWord = "";
     let heardWord = "";
