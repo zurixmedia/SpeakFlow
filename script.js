@@ -69,15 +69,17 @@ function initSpeechRecognition() {
     const errorMessages = {
       "not-allowed":
         "Microphone permission denied. Please allow microphone access and try again.",
-      "not-available":
-        "Speech recognition is not available on this device.",
+      "not-available": "Speech recognition is not available on this device.",
       "no-speech": "No speech was detected. Please try again.",
-      network: "Speech recognition is temporarily unavailable due to a network issue.",
+      network:
+        "Speech recognition is temporarily unavailable due to a network issue.",
       "service-not-allowed":
-        "Microphone access is blocked. Please allow access and try again."
+        "Microphone access is blocked. Please allow access and try again.",
     };
 
-    setStatus(errorMessages[event.error] || `Speech recognition error: ${event.error}`);
+    setStatus(
+      errorMessages[event.error] || `Speech recognition error: ${event.error}`,
+    );
   };
 
   recognition.onend = () => {
@@ -85,10 +87,12 @@ function initSpeechRecognition() {
     micBtn.textContent = "Start Listening";
 
     if (
-      speechStatus.textContent !== "Speech recognition is not supported in this browser." &&
+      speechStatus.textContent !==
+        "Speech recognition is not supported in this browser." &&
       speechStatus.textContent !==
         "Microphone permission denied. Please allow microphone access and try again." &&
-      speechStatus.textContent !== "Speech recognition is not available on this device."
+      speechStatus.textContent !==
+        "Speech recognition is not available on this device."
     ) {
       setStatus("Microphone stopped");
     }
