@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>SpeakFlow</title>
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <textarea
+      id="scriptInput"
+      placeholder="Paste your speech here..."
+    ></textarea>
+
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="nextBtn">Next Word</button>
+      <button id="micBtn">Start Listening</button>
+    </div>
+
+    <div id="speechStatus" class="speech-status">Microphone ready</div>
+
+    <div id="speechTranscript" class="speech-transcript">
+      <p class="transcript-label">You said:</p>
+      <p id="transcriptText">No speech detected yet.</p>
+    </div>
+
+    <div id="scriptDisplay"></div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
