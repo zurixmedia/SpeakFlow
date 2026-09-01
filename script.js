@@ -1,9 +1,25 @@
-const input = typeof document !== "undefined" ? document.getElementById("scriptInput") : null;
-const display = typeof document !== "undefined" ? document.getElementById("scriptDisplay") : null;
-const micBtn = typeof document !== "undefined" ? document.getElementById("micBtn") : null;
-const speechStatus = typeof document !== "undefined" ? document.getElementById("speechStatus") : null;
-const transcriptText = typeof document !== "undefined" ? document.getElementById("transcriptText") : null;
-const debugInfo = typeof document !== "undefined" ? document.getElementById("speechDebug") : null;
+const input =
+  typeof document !== "undefined"
+    ? document.getElementById("scriptInput")
+    : null;
+const display =
+  typeof document !== "undefined"
+    ? document.getElementById("scriptDisplay")
+    : null;
+const micBtn =
+  typeof document !== "undefined" ? document.getElementById("micBtn") : null;
+const speechStatus =
+  typeof document !== "undefined"
+    ? document.getElementById("speechStatus")
+    : null;
+const transcriptText =
+  typeof document !== "undefined"
+    ? document.getElementById("transcriptText")
+    : null;
+const debugInfo =
+  typeof document !== "undefined"
+    ? document.getElementById("speechDebug")
+    : null;
 
 let words = [];
 let currentIndex = 0;
