@@ -23,9 +23,11 @@ const debugInfo =
 
 let words = [];
 let currentIndex = 0;
+let previewIndex = 0;
 let recognition = null;
 let isListening = false;
-let lastProcessedTranscript = "";
+let lastProcessedFinalTranscript = "";
+let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
 
 function normalizeWord(word = "") {
@@ -44,6 +46,48 @@ function getSpeechWords(transcript = "") {
     .filter(Boolean);
 }
 
+function matchWords(spokenWords, startIndex = currentIndex) {
+  if (!spokenWords.length || startIndex >= words.length) {
+    return {
+      matchedCount: 0,
+      expectedWord: "",
+      heardWord: "",
+      matched: false,
+      previewIndex: startIndex,
+    };
+  }
+
+  let matchedCount = 0;
+  let expectedWord = "";
+  let heardWord = "";
+
+  for (let i = 0; i < spokenWords.length; i++) {
+    const scriptWord = words[startIndex + i];
+    const spokenWord = spokenWords[i];
+
+    if (!scriptWord) {
+      break;
+    }
+
+    expectedWord = normalizeWord(scriptWord);
+    heardWord = normalizeWord(spokenWord);
+
+    if (expectedWord === heardWord) {
+      matchedCount += 1;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    matchedCount,
+    expectedWord,
+    heardWord,
+    matched: matchedCount > 0,
+    previewIndex: startIndex + matchedCount,
+  };
+}
+
 function setStatus(message) {
   if (speechStatus) {
     speechStatus.textContent = message;
@@ -56,17 +100,30 @@ function updateTranscript(text) {
   }
 }
 
+function getDebugWord(index) {
+  if (!words[index]) {
+    return "—";
+  }
+
+  return normalizeWord(words[index]);
+}
+
 function updateDebug(expectedWord, heardWord, matched) {
   if (!debugInfo) return;
 
-  const expectedText = expectedWord ? expectedWord : "—";
-  const heardText = heardWord ? heardWord : "—";
-  debugInfo.textContent = `Expected: ${expectedText} | Heard: ${heardText} | Match: ${matched ? "✓" : "✗"}`;
+  const committedWord = getDebugWord(currentIndex);
+  const previewWord = getDebugWord(previewIndex);
+  const expectedText = expectedWord || committedWord;
+  const heardText = heardWord || "—";
+
+  debugInfo.textContent = `Committed: ${committedWord} | Interim: ${previewWord} | Current index: ${currentIndex} | Predicted index: ${previewIndex} | Match: ${matched ? "✓" : "✗"} | Expected: ${expectedText} | Heard: ${heardText}`;
 }
 
 function completeSession() {
   sessionComplete = true;
+  previewIndex = words.length;
   setStatus("✓ Speech complete");
+  updateHighlight();
 }
 
 function updateHighlight() {
@@ -78,22 +135,60 @@ function updateHighlight() {
     return;
   }
 
+  const targetIndex = sessionComplete
+    ? words.length - 1
+    : Math.max(currentIndex, previewIndex);
+
   spans.forEach((span, index) => {
     span.className = "word";
 
     if (index < currentIndex) {
       span.classList.add("completed");
-    } else if (index === currentIndex && !sessionComplete) {
+    } else if (index === targetIndex && !sessionComplete) {
       span.classList.add("current");
     }
   });
 
-  if (currentIndex >= words.length) {
+  if (sessionComplete || currentIndex >= words.length) {
     spans.forEach((span) => span.classList.add("completed"));
   }
 }
 
-function processSpeech(transcript) {
+function processInterimTranscript(transcript) {
+  if (!transcript || !words.length || sessionComplete) {
+    return;
+  }
+
+  const spokenWords = getSpeechWords(transcript);
+
+  if (!spokenWords.length) {
+    return;
+  }
+
+  const normalizedTranscript = spokenWords.join(" ");
+
+  if (normalizedTranscript === lastProcessedInterimTranscript) {
+    return;
+  }
+
+  lastProcessedInterimTranscript = normalizedTranscript;
+
+  const match = matchWords(spokenWords, currentIndex);
+
+  if (match.matchedCount > 0) {
+    previewIndex = match.previewIndex;
+    updateHighlight();
+    setStatus("Listening...");
+    updateDebug(match.expectedWord, match.heardWord, true);
+    return;
+  }
+
+  previewIndex = currentIndex;
+  updateHighlight();
+  updateDebug("", spokenWords[0] || "", false);
+}
+
+function processFinalTranscript(transcript) {
   if (!transcript || !words.length || currentIndex >= words.length) {
     if (currentIndex >= words.length) {
       completeSession();
@@ -109,38 +204,17 @@ function processSpeech(transcript) {
 
   const normalizedTranscript = spokenWords.join(" ");
 
-  if (normalizedTranscript === lastProcessedTranscript) {
+  if (normalizedTranscript === lastProcessedFinalTranscript) {
     return;
   }
 
-  lastProcessedTranscript = normalizedTranscript;
+  lastProcessedFinalTranscript = normalizedTranscript;
 
-  let matchedCount = 0;
-  let lastExpectedWord = "";
-  let heardWord = "";
+  const match = matchWords(spokenWords, currentIndex);
 
-  for (let i = 0; i < spokenWords.length; i++) {
-    const expectedWord = words[currentIndex + i];
-
-    if (!expectedWord) {
-      break;
-    }
-
-    const normalizedExpected = normalizeWord(expectedWord);
-    const normalizedSpoken = spokenWords[i];
-
-    lastExpectedWord = normalizedExpected;
-    heardWord = normalizedSpoken;
-
-    if (normalizedExpected === normalizedSpoken) {
-      matchedCount += 1;
-    } else {
-      break;
-    }
-  }
-
-  if (matchedCount > 0) {
-    currentIndex += matchedCount;
+  if (match.matchedCount > 0) {
+    currentIndex += match.matchedCount;
+    previewIndex = currentIndex;
     updateHighlight();
 
     if (currentIndex >= words.length) {
@@ -150,7 +224,7 @@ function processSpeech(transcript) {
     }
   }
 
-  updateDebug(lastExpectedWord, heardWord, matchedCount > 0);
+  updateDebug(match.expectedWord, match.heardWord, match.matchedCount > 0);
 }
 
 function initSpeechRecognition() {
@@ -187,6 +261,10 @@ function initSpeechRecognition() {
       const currentResult = event.results[i];
       const transcript = currentResult[0].transcript.trim();
 
+      if (!transcript) {
+        continue;
+      }
+
       if (currentResult.isFinal) {
         finalTranscript += transcript + " ";
       } else {
@@ -194,14 +272,18 @@ function initSpeechRecognition() {
       }
     }
 
-    const liveTranscript = (finalTranscript + interimTranscript).trim();
-    updateTranscript(liveTranscript || "No speech detected yet.");
+    const combinedTranscript = (finalTranscript + interimTranscript).trim();
+    updateTranscript(combinedTranscript || "No speech detected yet.");
 
-    if (finalTranscript.trim()) {
-      processSpeech(finalTranscript.trim());
+    if (interimTranscript.trim()) {
+      processInterimTranscript(interimTranscript.trim());
     }
 
-    if (liveTranscript) {
+    if (finalTranscript.trim()) {
+      processFinalTranscript(finalTranscript.trim());
+    }
+
+    if (combinedTranscript) {
       setStatus("Listening...");
     }
   };
@@ -278,7 +360,9 @@ if (typeof document !== "undefined") {
 
     words = input.value.trim().split(/\s+/);
     currentIndex = 0;
-    lastProcessedTranscript = "";
+    previewIndex = 0;
+    lastProcessedFinalTranscript = "";
+    lastProcessedInterimTranscript = "";
     sessionComplete = false;
 
     words.forEach((word) => {
@@ -296,12 +380,13 @@ if (typeof document !== "undefined") {
   };
 
   document.getElementById("nextBtn").onclick = () => {
-    if (currentIndex < words.length - 1) {
+    if (currentIndex < words.length) {
       currentIndex++;
+      previewIndex = currentIndex;
       updateHighlight();
-    } else if (currentIndex >= words.length - 1 && words.length > 0) {
-      currentIndex = words.length;
-      updateHighlight();
+    }
+
+    if (currentIndex >= words.length) {
       completeSession();
     }
   };
@@ -313,7 +398,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizeWord,
     getSpeechWords,
-    processSpeech,
+    matchWords,
+    processFinalTranscript,
+    processInterimTranscript,
     updateHighlight,
   };
 }
