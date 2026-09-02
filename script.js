@@ -233,7 +233,10 @@ function matchWords(spokenWords, startIndex = currentIndex) {
   let scriptIndex = startIndex;
   let transcriptIndex = 0;
 
-  while (transcriptIndex < normalizedWords.length && scriptIndex < words.length) {
+  while (
+    transcriptIndex < normalizedWords.length &&
+    scriptIndex < words.length
+  ) {
     const spokenWord = normalizedWords[transcriptIndex];
     const scriptWord = words[scriptIndex];
 
