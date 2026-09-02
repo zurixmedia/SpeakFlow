@@ -196,12 +196,26 @@ function getSpeechWords(transcript = "") {
     .filter(Boolean);
 }
 
-function findBestMatch(
-  spokenWords,
-  startIndex = currentIndex,
-  maxLookAhead = 5,
-) {
-  if (!spokenWords.length || startIndex >= words.length) {
+function matchesScriptWord(scriptWord, spokenWord) {
+  if (!scriptWord || !spokenWord) {
+    return false;
+  }
+
+  const normalizedScriptWord = normalizeWord(scriptWord);
+  const normalizedSpokenWord = normalizeWord(spokenWord);
+
+  return (
+    normalizedScriptWord === normalizedSpokenWord ||
+    areWordsCompatible(scriptWord, spokenWord)
+  );
+}
+
+function matchWords(spokenWords, startIndex = currentIndex) {
+  const normalizedWords = getSpeechWords(
+    Array.isArray(spokenWords) ? spokenWords.join(" ") : spokenWords,
+  );
+
+  if (!normalizedWords.length || startIndex >= words.length) {
     return {
       matchedCount: 0,
       expectedWord: "",
@@ -212,85 +226,50 @@ function findBestMatch(
     };
   }
 
-  let bestMatch = {
-    matchedCount: 0,
-    expectedWord: "",
-    heardWord: "",
-    matched: false,
-    previewIndex: startIndex,
-    matchType: "no-match",
-  };
+  let matchedCount = 0;
+  let expectedWord = "";
+  let heardWord = "";
+  let matchType = "no-match";
+  let scriptIndex = startIndex;
+  let transcriptIndex = 0;
 
-  const anchorLimit = Math.min(words.length, startIndex + maxLookAhead + 1);
+  while (transcriptIndex < normalizedWords.length && scriptIndex < words.length) {
+    const spokenWord = normalizedWords[transcriptIndex];
+    const scriptWord = words[scriptIndex];
 
-  for (
-    let anchorIndex = startIndex;
-    anchorIndex < anchorLimit;
-    anchorIndex += 1
-  ) {
-    let matchedCount = 0;
-    let expectedWord = "";
-    let heardWord = "";
-    let matchType = "no-match";
-
-    for (let i = 0; i < spokenWords.length; i += 1) {
-      const scriptWord = words[anchorIndex + i];
-      const spokenWord = spokenWords[i];
-
-      if (!scriptWord || !spokenWord) {
+    let isAlreadyCommitted = false;
+    for (let staleIndex = 0; staleIndex < startIndex; staleIndex += 1) {
+      if (matchesScriptWord(words[staleIndex], spokenWord)) {
+        isAlreadyCommitted = true;
         break;
       }
-
-      const scriptPhrase = words
-        .slice(anchorIndex, Math.min(anchorIndex + 2, words.length))
-        .map((item) => normalizeWord(item))
-        .filter(Boolean);
-      const phraseVariants = getPhraseCompatibilityVariants(scriptPhrase);
-      const scriptNormalized = normalizeWord(scriptWord);
-      const spokenNormalized = normalizeWord(spokenWord);
-      const exactMatch = scriptNormalized === spokenNormalized;
-      const aliasMatch = areWordsCompatible(scriptWord, spokenWord);
-      const phraseMatch =
-        scriptPhrase.length > 1 &&
-        i === 0 &&
-        spokenWords.length === 1 &&
-        phraseVariants.has(spokenNormalized);
-
-      if (phraseMatch) {
-        matchedCount += scriptPhrase.length;
-        expectedWord = scriptPhrase.join(" ");
-        heardWord = spokenNormalized;
-        matchType = "alias";
-        break;
-      }
-
-      if (!exactMatch && !aliasMatch) {
-        break;
-      }
-
-      matchedCount += 1;
-      expectedWord = scriptNormalized;
-      heardWord = spokenNormalized;
-      matchType = exactMatch ? "exact" : "alias";
     }
 
-    if (matchedCount > bestMatch.matchedCount) {
-      bestMatch = {
-        matchedCount,
-        expectedWord,
-        heardWord,
-        matched: matchedCount > 0,
-        previewIndex: anchorIndex + matchedCount,
-        matchType,
-      };
+    if (isAlreadyCommitted) {
+      transcriptIndex += 1;
+      continue;
     }
+
+    if (!matchesScriptWord(scriptWord, spokenWord)) {
+      break;
+    }
+
+    matchedCount += 1;
+    expectedWord = normalizeWord(scriptWord);
+    heardWord = spokenWord;
+    matchType = normalizeWord(scriptWord) === spokenWord ? "exact" : "alias";
+    scriptIndex += 1;
+    transcriptIndex += 1;
   }
 
-  return bestMatch;
-}
-
-function matchWords(spokenWords, startIndex = currentIndex) {
-  return findBestMatch(spokenWords, startIndex, 5);
+  return {
+    matchedCount,
+    expectedWord,
+    heardWord,
+    matched: matchedCount > 0,
+    previewIndex: startIndex + matchedCount,
+    matchType,
+  };
 }
 
 function getProgressSnapshot() {
@@ -550,7 +529,7 @@ function processInterimTranscript(transcript) {
 
   lastProcessedInterimTranscript = normalizedTranscript;
 
-  const match = findBestMatch(spokenWords, currentIndex, 5);
+  const match = matchWords(spokenWords, currentIndex);
 
   if (match.matchedCount > 0) {
     previewIndex = Math.max(currentIndex, match.previewIndex);
@@ -587,7 +566,7 @@ function processFinalTranscript(transcript) {
 
   lastProcessedFinalTranscript = normalizedTranscript;
 
-  const match = findBestMatch(spokenWords, currentIndex, 5);
+  const match = matchWords(spokenWords, currentIndex);
 
   if (match.matchedCount > 0) {
     currentIndex += match.matchedCount;
