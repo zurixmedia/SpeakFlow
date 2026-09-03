@@ -226,53 +226,60 @@ function matchWords(spokenWords, startIndex = currentIndex) {
     };
   }
 
-  let matchedCount = 0;
-  let expectedWord = "";
-  let heardWord = "";
-  let matchType = "no-match";
-  let scriptIndex = startIndex;
-  let transcriptIndex = 0;
+  let bestMatch = {
+    matchedCount: 0,
+    expectedWord: "",
+    heardWord: "",
+    matched: false,
+    previewIndex: startIndex,
+    matchType: "no-match",
+  };
+  const maxTranscriptOffset = Math.min(5, normalizedWords.length - 1);
 
-  while (
-    transcriptIndex < normalizedWords.length &&
-    scriptIndex < words.length
+  for (
+    let transcriptOffset = 0;
+    transcriptOffset <= maxTranscriptOffset;
+    transcriptOffset += 1
   ) {
-    const spokenWord = normalizedWords[transcriptIndex];
-    const scriptWord = words[scriptIndex];
+    let matchedCount = 0;
+    let expectedWord = "";
+    let heardWord = "";
+    let matchType = "no-match";
+    let scriptIndex = startIndex;
+    let transcriptIndex = transcriptOffset;
 
-    let isAlreadyCommitted = false;
-    for (let staleIndex = 0; staleIndex < startIndex; staleIndex += 1) {
-      if (matchesScriptWord(words[staleIndex], spokenWord)) {
-        isAlreadyCommitted = true;
+    while (
+      transcriptIndex < normalizedWords.length &&
+      scriptIndex < words.length
+    ) {
+      const spokenWord = normalizedWords[transcriptIndex];
+      const scriptWord = words[scriptIndex];
+
+      if (!matchesScriptWord(scriptWord, spokenWord)) {
         break;
       }
-    }
 
-    if (isAlreadyCommitted) {
+      matchedCount += 1;
+      expectedWord = normalizeWord(scriptWord);
+      heardWord = spokenWord;
+      matchType = normalizeWord(scriptWord) === spokenWord ? "exact" : "alias";
+      scriptIndex += 1;
       transcriptIndex += 1;
-      continue;
     }
 
-    if (!matchesScriptWord(scriptWord, spokenWord)) {
-      break;
+    if (matchedCount > bestMatch.matchedCount) {
+      bestMatch = {
+        matchedCount,
+        expectedWord,
+        heardWord,
+        matched: true,
+        previewIndex: startIndex + matchedCount,
+        matchType,
+      };
     }
-
-    matchedCount += 1;
-    expectedWord = normalizeWord(scriptWord);
-    heardWord = spokenWord;
-    matchType = normalizeWord(scriptWord) === spokenWord ? "exact" : "alias";
-    scriptIndex += 1;
-    transcriptIndex += 1;
   }
 
-  return {
-    matchedCount,
-    expectedWord,
-    heardWord,
-    matched: matchedCount > 0,
-    previewIndex: startIndex + matchedCount,
-    matchType,
-  };
+  return bestMatch;
 }
 
 function getProgressSnapshot() {
