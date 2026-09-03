@@ -36,6 +36,26 @@ const progressFill =
   typeof document !== "undefined"
     ? document.getElementById("progressFill")
     : null;
+const setupView =
+  typeof document !== "undefined" ? document.getElementById("setupView") : null;
+const practiceView =
+  typeof document !== "undefined"
+    ? document.getElementById("practiceView")
+    : null;
+const setupError =
+  typeof document !== "undefined" ? document.getElementById("setupError") : null;
+const completionView =
+  typeof document !== "undefined"
+    ? document.getElementById("completionView")
+    : null;
+const completionText =
+  typeof document !== "undefined"
+    ? document.getElementById("completionText")
+    : null;
+const completionPracticeAgainBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("completionPracticeAgainBtn")
+    : null;
 
 let words = [];
 let currentIndex = 0;
@@ -47,6 +67,20 @@ let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
 let lastScrollIndex = -1;
 let lastScrollSessionComplete = false;
+
+function showPracticeView() {
+  if (setupView) setupView.hidden = true;
+  if (practiceView) practiceView.hidden = false;
+}
+
+function showSetupView() {
+  if (setupView) setupView.hidden = false;
+  if (practiceView) practiceView.hidden = true;
+}
+
+function clearSetupError() {
+  if (setupError) setupError.textContent = "";
+}
 
 const SINGLE_WORD_ALIASES = {
   "you've": ["you"],
@@ -439,6 +473,10 @@ function completeSession() {
   setStatus("✓ Speech complete");
   updateProgress();
   updateHighlight();
+  if (completionText) {
+    completionText.textContent = `You completed all ${words.length} words.`;
+  }
+  if (completionView) completionView.hidden = false;
 }
 
 function updateHighlight() {
@@ -484,6 +522,7 @@ function renderScript() {
     return;
   }
 
+  clearSetupError();
   display.innerHTML = "";
   const scriptText = input && input.value ? input.value.trim() : "";
   words = scriptText ? scriptText.split(/\s+/).filter(Boolean) : [];
@@ -494,15 +533,9 @@ function renderScript() {
   sessionComplete = false;
   lastScrollIndex = -1;
   lastScrollSessionComplete = false;
+  if (completionView) completionView.hidden = true;
 
   if (!words.length) {
-    const emptyState = document.createElement("p");
-    emptyState.className = "empty-state";
-    emptyState.textContent = "Loading script...";
-    display.appendChild(emptyState);
-    updateProgress();
-    setStatus("Microphone ready");
-    updateDebug("", "", false);
     return;
   }
 
@@ -748,7 +781,14 @@ if (typeof document !== "undefined") {
 
   if (startBtn) {
     startBtn.onclick = () => {
+      if (!input || !input.value.trim()) {
+        if (setupError) setupError.textContent = "Add a speech before starting practice.";
+        input?.focus();
+        return;
+      }
+
       renderScript();
+      showPracticeView();
     };
   }
 
@@ -764,7 +804,14 @@ if (typeof document !== "undefined") {
     };
   }
 
+  if (completionPracticeAgainBtn) {
+    completionPracticeAgainBtn.onclick = () => {
+      renderScript();
+    };
+  }
+
   recognition = initSpeechRecognition();
+  showSetupView();
 }
 
 if (typeof module !== "undefined") {

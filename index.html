@@ -11,41 +11,66 @@
 
   <body>
     <div class="app-shell">
-      <textarea
-        id="scriptInput"
-        placeholder="Paste your speech here..."
-      ></textarea>
+      <section id="setupView" class="setup-view" aria-labelledby="appTitle">
+        <p class="eyebrow">Speech practice</p>
+        <h1 id="appTitle">SpeakFlow</h1>
+        <p class="setup-copy">
+          Follow your speech word by word while you practice speaking clearly.
+        </p>
+        <textarea
+          id="scriptInput"
+          placeholder="Paste your speech here..."
+          aria-label="Speech script"
+        ></textarea>
+        <button id="startBtn" type="button">Start Practice</button>
+        <p id="setupError" class="setup-error" role="alert" aria-live="polite"></p>
+      </section>
 
-      <div class="controls">
-        <button id="startBtn" type="button">Start</button>
-        <button id="nextBtn" type="button">Next Word</button>
-        <button id="micBtn" type="button">Start Listening</button>
-        <button id="practiceAgainBtn" class="secondary-btn" type="button">
-          Practice Again
-        </button>
-      </div>
-
-      <div id="speechStatus" class="speech-status" aria-live="polite">
-        Microphone ready
-      </div>
-
-      <div class="progress-panel" aria-live="polite">
-        <div id="progressText" class="progress-text">0 / 0 words</div>
-        <div class="progress-bar" aria-hidden="true">
-          <span id="progressFill"></span>
+      <section id="practiceView" class="practice-view" hidden>
+        <div class="practice-header">
+          <div>
+            <p class="eyebrow">Active practice</p>
+            <h2>Your speech</h2>
+          </div>
+          <div id="progressText" class="progress-text" aria-live="polite">0 / 0 words</div>
         </div>
-      </div>
 
-      <div id="speechTranscript" class="speech-transcript">
-        <p class="transcript-label">You said:</p>
-        <p id="transcriptText">No speech detected yet.</p>
-      </div>
+        <div class="progress-panel" aria-hidden="true">
+          <div class="progress-bar">
+            <span id="progressFill"></span>
+          </div>
+        </div>
 
-      <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
+        <div class="controls">
+          <button id="nextBtn" type="button">Next Word</button>
+          <button id="micBtn" type="button">Start Listening</button>
+          <button id="practiceAgainBtn" class="secondary-btn" type="button">
+            Practice Again
+          </button>
+        </div>
 
-      <div id="scriptReadingArea" class="script-reading-area">
-        <div id="scriptDisplay" class="script-display"></div>
-      </div>
+        <div id="speechStatus" class="speech-status" aria-live="polite">
+          Microphone ready
+        </div>
+
+        <div id="speechTranscript" class="speech-transcript">
+          <p class="transcript-label">You said:</p>
+          <p id="transcriptText">No speech detected yet.</p>
+        </div>
+
+        <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
+
+        <div id="scriptReadingArea" class="script-reading-area">
+          <div id="scriptDisplay" class="script-display"></div>
+        </div>
+
+        <section id="completionView" class="completion-view" hidden>
+          <p class="eyebrow">Session finished</p>
+          <h2>Speech completed!</h2>
+          <p id="completionText">You completed your speech.</p>
+          <button id="completionPracticeAgainBtn" type="button">Practice Again</button>
+        </section>
+      </section>
     </div>
 
     <script src="script.js"></script>
