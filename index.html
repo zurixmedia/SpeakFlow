@@ -23,7 +23,12 @@
           aria-label="Speech script"
         ></textarea>
         <button id="startBtn" type="button">Start Practice</button>
-        <p id="setupError" class="setup-error" role="alert" aria-live="polite"></p>
+        <p
+          id="setupError"
+          class="setup-error"
+          role="alert"
+          aria-live="polite"
+        ></p>
       </section>
 
       <section id="practiceView" class="practice-view" hidden>
@@ -32,7 +37,9 @@
             <p class="eyebrow">Active practice</p>
             <h2>Your speech</h2>
           </div>
-          <div id="progressText" class="progress-text" aria-live="polite">0 / 0 words</div>
+          <div id="progressText" class="progress-text" aria-live="polite">
+            0 / 0 words
+          </div>
         </div>
 
         <div class="progress-panel" aria-hidden="true">
@@ -68,7 +75,9 @@
           <p class="eyebrow">Session finished</p>
           <h2>Speech completed!</h2>
           <p id="completionText">You completed your speech.</p>
-          <button id="completionPracticeAgainBtn" type="button">Practice Again</button>
+          <button id="completionPracticeAgainBtn" type="button">
+            Practice Again
+          </button>
         </section>
       </section>
     </div>

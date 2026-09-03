@@ -43,7 +43,9 @@ const practiceView =
     ? document.getElementById("practiceView")
     : null;
 const setupError =
-  typeof document !== "undefined" ? document.getElementById("setupError") : null;
+  typeof document !== "undefined"
+    ? document.getElementById("setupError")
+    : null;
 const completionView =
   typeof document !== "undefined"
     ? document.getElementById("completionView")
@@ -782,7 +784,8 @@ if (typeof document !== "undefined") {
   if (startBtn) {
     startBtn.onclick = () => {
       if (!input || !input.value.trim()) {
-        if (setupError) setupError.textContent = "Add a speech before starting practice.";
+        if (setupError)
+          setupError.textContent = "Add a speech before starting practice.";
         input?.focus();
         return;
       }
