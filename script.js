@@ -42,6 +42,10 @@ const practiceView =
   typeof document !== "undefined"
     ? document.getElementById("practiceView")
     : null;
+const activePracticeView =
+  typeof document !== "undefined"
+    ? document.getElementById("activePracticeView")
+    : null;
 const setupError =
   typeof document !== "undefined"
     ? document.getElementById("setupError")
@@ -73,11 +77,20 @@ let lastScrollSessionComplete = false;
 function showPracticeView() {
   if (setupView) setupView.hidden = true;
   if (practiceView) practiceView.hidden = false;
+  if (activePracticeView) activePracticeView.hidden = false;
+  if (completionView) completionView.hidden = true;
 }
 
 function showSetupView() {
   if (setupView) setupView.hidden = false;
   if (practiceView) practiceView.hidden = true;
+}
+
+function showCompletedView() {
+  if (setupView) setupView.hidden = true;
+  if (practiceView) practiceView.hidden = false;
+  if (activePracticeView) activePracticeView.hidden = true;
+  if (completionView) completionView.hidden = false;
 }
 
 function clearSetupError() {
@@ -476,9 +489,9 @@ function completeSession() {
   updateProgress();
   updateHighlight();
   if (completionText) {
-    completionText.textContent = `You completed all ${words.length} words.`;
+    completionText.textContent = `100% complete. You completed all ${words.length} words.`;
   }
-  if (completionView) completionView.hidden = false;
+  showCompletedView();
 }
 
 function updateHighlight() {
@@ -524,7 +537,9 @@ function renderScript() {
     return;
   }
 
+  stopListening();
   clearSetupError();
+  updateTranscript("");
   display.innerHTML = "";
   const scriptText = input && input.value ? input.value.trim() : "";
   words = scriptText ? scriptText.split(/\s+/).filter(Boolean) : [];
@@ -535,7 +550,7 @@ function renderScript() {
   sessionComplete = false;
   lastScrollIndex = -1;
   lastScrollSessionComplete = false;
-  if (completionView) completionView.hidden = true;
+  showPracticeView();
 
   if (!words.length) {
     return;
@@ -791,7 +806,6 @@ if (typeof document !== "undefined") {
       }
 
       renderScript();
-      showPracticeView();
     };
   }
 

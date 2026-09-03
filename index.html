@@ -32,49 +32,51 @@
       </section>
 
       <section id="practiceView" class="practice-view" hidden>
-        <div class="practice-header">
-          <div>
-            <p class="eyebrow">Active practice</p>
-            <h2>Your speech</h2>
+        <div id="activePracticeView">
+          <div class="practice-header">
+            <div>
+              <p class="eyebrow">Active practice</p>
+              <h2>Your speech</h2>
+            </div>
+            <div id="progressText" class="progress-text" aria-live="polite">
+              0 / 0 words
+            </div>
           </div>
-          <div id="progressText" class="progress-text" aria-live="polite">
-            0 / 0 words
+
+          <div class="progress-panel" aria-hidden="true">
+            <div class="progress-bar">
+              <span id="progressFill"></span>
+            </div>
           </div>
-        </div>
 
-        <div class="progress-panel" aria-hidden="true">
-          <div class="progress-bar">
-            <span id="progressFill"></span>
+          <div class="controls">
+            <button id="nextBtn" type="button">Next Word</button>
+            <button id="micBtn" type="button">Start Listening</button>
+            <button id="practiceAgainBtn" class="secondary-btn" type="button">
+              Practice Again
+            </button>
           </div>
-        </div>
 
-        <div class="controls">
-          <button id="nextBtn" type="button">Next Word</button>
-          <button id="micBtn" type="button">Start Listening</button>
-          <button id="practiceAgainBtn" class="secondary-btn" type="button">
-            Practice Again
-          </button>
-        </div>
+          <div id="speechStatus" class="speech-status" aria-live="polite">
+            Microphone ready
+          </div>
 
-        <div id="speechStatus" class="speech-status" aria-live="polite">
-          Microphone ready
-        </div>
+          <div id="speechTranscript" class="speech-transcript">
+            <p class="transcript-label">You said:</p>
+            <p id="transcriptText">No speech detected yet.</p>
+          </div>
 
-        <div id="speechTranscript" class="speech-transcript">
-          <p class="transcript-label">You said:</p>
-          <p id="transcriptText">No speech detected yet.</p>
-        </div>
+          <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
 
-        <div id="speechDebug" class="debug-info">Debug: waiting for speech</div>
-
-        <div id="scriptReadingArea" class="script-reading-area">
-          <div id="scriptDisplay" class="script-display"></div>
+          <div id="scriptReadingArea" class="script-reading-area">
+            <div id="scriptDisplay" class="script-display"></div>
+          </div>
         </div>
 
         <section id="completionView" class="completion-view" hidden>
           <p class="eyebrow">Session finished</p>
           <h2>Speech completed!</h2>
-          <p id="completionText">You completed your speech.</p>
+          <p id="completionText">100% complete. You completed your speech.</p>
           <button id="completionPracticeAgainBtn" type="button">
             Practice Again
           </button>
