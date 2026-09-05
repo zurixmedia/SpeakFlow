@@ -89,6 +89,10 @@ let previewIndex = 0;
 let recognition = null;
 let isListening = false;
 let suppressRecognitionEndStatus = false;
+let intentionalRecognitionStop = false;
+let recognitionRestartTimer = null;
+let recognitionFatalError = false;
+let recognitionStartPending = false;
 let lastProcessedFinalTranscript = "";
 let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
@@ -154,11 +158,27 @@ function resetSessionState() {
   lastScrollSessionComplete = false;
 }
 
+function cancelRecognitionRestart() {
+  if (recognitionRestartTimer !== null) {
+    clearTimeout(recognitionRestartTimer);
+    recognitionRestartTimer = null;
+  }
+}
+
 function stopRecognition({ suppressStatus = false } = {}) {
+  intentionalRecognitionStop = true;
+  cancelRecognitionRestart();
+
   if (recognition && isListening) {
     suppressRecognitionEndStatus = suppressStatus;
-    recognition.stop();
+    try {
+      recognition.stop();
+    } catch (error) {
+      isListening = false;
+    }
   }
+
+  recognitionStartPending = false;
 }
 
 function resetPracticeInterface() {
@@ -232,9 +252,16 @@ function normalizeWord(word = "") {
   return String(word)
     .toLowerCase()
     .trim()
-    .replace(/[.,!?;:()\[\]{}"']/g, "")
+    .replace(/[.,!?;:()\[\]{}"'“”‘’]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function getWordParts(word = "") {
+  return normalizeWord(word)
+    .replace(/[\-‐‑‒–—―]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
 }
 
 function getWordCompatibilityVariants(word = "") {
@@ -352,6 +379,39 @@ function matchesScriptWord(scriptWord, spokenWord) {
   );
 }
 
+function matchScriptWordAt(spokenWords, scriptIndex, transcriptIndex) {
+  const scriptParts = getWordParts(words[scriptIndex]);
+  const firstSpokenParts = getWordParts(spokenWords[transcriptIndex]);
+
+  if (
+    !scriptParts.length ||
+    transcriptIndex >= spokenWords.length ||
+    !firstSpokenParts.length
+  ) {
+    return 0;
+  }
+
+  if (
+    scriptParts.length > 1 &&
+    firstSpokenParts.length === scriptParts.length &&
+    scriptParts.every((part, index) =>
+      matchesScriptWord(part, firstSpokenParts[index]),
+    )
+  ) {
+    return 1;
+  }
+
+  for (let partIndex = 0; partIndex < scriptParts.length; partIndex += 1) {
+    const spokenWord = spokenWords[transcriptIndex + partIndex];
+
+    if (!spokenWord || !matchesScriptWord(scriptParts[partIndex], spokenWord)) {
+      return 0;
+    }
+  }
+
+  return scriptParts.length;
+}
+
 function matchWords(spokenWords, startIndex = currentIndex) {
   const normalizedWords = getSpeechWords(
     Array.isArray(spokenWords) ? spokenWords.join(" ") : spokenWords,
@@ -394,19 +454,28 @@ function matchWords(spokenWords, startIndex = currentIndex) {
       transcriptIndex < normalizedWords.length &&
       scriptIndex < words.length
     ) {
-      const spokenWord = normalizedWords[transcriptIndex];
       const scriptWord = words[scriptIndex];
+      const consumedSpokenCount = matchScriptWordAt(
+        normalizedWords,
+        scriptIndex,
+        transcriptIndex,
+      );
 
-      if (!matchesScriptWord(scriptWord, spokenWord)) {
+      if (!consumedSpokenCount) {
         break;
       }
 
       matchedCount += 1;
       expectedWord = normalizeWord(scriptWord);
-      heardWord = spokenWord;
-      matchType = normalizeWord(scriptWord) === spokenWord ? "exact" : "alias";
+      heardWord = normalizedWords[transcriptIndex];
+      matchType =
+        getWordParts(scriptWord).length > 1
+          ? "hyphenated"
+          : normalizeWord(scriptWord) === heardWord
+            ? "exact"
+            : "alias";
       scriptIndex += 1;
-      transcriptIndex += 1;
+      transcriptIndex += consumedSpokenCount;
     }
 
     if (matchedCount > bestMatch.matchedCount) {
@@ -741,6 +810,38 @@ function processFinalTranscript(transcript) {
   );
 }
 
+function scheduleRecognitionRestart() {
+  if (
+    intentionalRecognitionStop ||
+    recognitionFatalError ||
+    sessionComplete ||
+    !words.length ||
+    isListening ||
+    recognitionStartPending ||
+    recognitionRestartTimer !== null
+  ) {
+    return;
+  }
+
+  recognitionRestartTimer = setTimeout(() => {
+    recognitionRestartTimer = null;
+
+    if (
+      intentionalRecognitionStop ||
+      recognitionFatalError ||
+      sessionComplete ||
+      !words.length ||
+      isListening ||
+      recognitionStartPending
+    ) {
+      return;
+    }
+
+    setStatus("Reconnecting microphone...");
+    startListening();
+  }, 300);
+}
+
 function initSpeechRecognition() {
   const SpeechRecognitionCtor =
     window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -760,6 +861,7 @@ function initSpeechRecognition() {
   recognition.lang = "en-US";
 
   recognition.onstart = () => {
+    recognitionStartPending = false;
     isListening = true;
     if (micBtn) {
       micBtn.textContent = "Stop Listening";
@@ -803,9 +905,21 @@ function initSpeechRecognition() {
   };
 
   recognition.onerror = (event) => {
+    recognitionStartPending = false;
     isListening = false;
     if (micBtn) {
       micBtn.textContent = "Start Listening";
+    }
+
+    const unrecoverableErrors = new Set([
+      "not-allowed",
+      "not-available",
+      "service-not-allowed",
+      "audio-capture",
+    ]);
+
+    if (unrecoverableErrors.has(event.error)) {
+      recognitionFatalError = true;
     }
 
     const errorMessages = {
@@ -825,6 +939,7 @@ function initSpeechRecognition() {
   };
 
   recognition.onend = () => {
+    recognitionStartPending = false;
     isListening = false;
     if (micBtn) {
       micBtn.textContent = "Start Listening";
@@ -835,7 +950,16 @@ function initSpeechRecognition() {
       return;
     }
 
-    if (!sessionComplete) {
+    if (
+      !sessionComplete &&
+      !intentionalRecognitionStop &&
+      !recognitionFatalError
+    ) {
+      scheduleRecognitionRestart();
+      return;
+    }
+
+    if (!sessionComplete && intentionalRecognitionStop) {
       setStatus("Microphone stopped");
     }
   };
@@ -848,13 +972,19 @@ function startListening() {
     recognition = initSpeechRecognition();
   }
 
-  if (!recognition || isListening) {
+  if (!recognition || isListening || recognitionStartPending) {
     return;
   }
+
+  cancelRecognitionRestart();
+  intentionalRecognitionStop = false;
+  recognitionFatalError = false;
+  recognitionStartPending = true;
 
   try {
     recognition.start();
   } catch (error) {
+    recognitionStartPending = false;
     setStatus("Microphone is already starting. Please wait a moment.");
   }
 }
