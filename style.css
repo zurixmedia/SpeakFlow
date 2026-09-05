@@ -92,6 +92,34 @@ textarea {
   margin-top: 14px;
 }
 
+.confirmation-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.confirmation-title {
+  margin: 0;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.confirmation-copy {
+  margin: 8px 0 0;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.confirmation-actions,
+.completion-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
 button {
   margin-top: 0;
   padding: 12px 18px;
@@ -181,6 +209,10 @@ button:disabled {
   color: #cbd5e1;
 }
 
+.completion-actions {
+  margin-top: 0;
+}
+
 .transcript-label {
   margin: 0 0 8px;
   font-weight: bold;
@@ -254,6 +286,12 @@ button:disabled {
   }
 
   .controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .confirmation-actions,
+  .completion-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

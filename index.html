@@ -55,6 +55,28 @@
             <button id="practiceAgainBtn" class="secondary-btn" type="button">
               Practice Again
             </button>
+            <button id="newPracticeBtn" class="secondary-btn" type="button">
+              New Practice
+            </button>
+          </div>
+
+          <div id="newPracticeConfirm" class="confirmation-panel" hidden>
+            <p class="confirmation-title">Start a new practice?</p>
+            <p class="confirmation-copy">
+              Your current practice progress will be reset.
+            </p>
+            <div class="confirmation-actions">
+              <button
+                id="cancelNewPracticeBtn"
+                class="secondary-btn"
+                type="button"
+              >
+                Cancel
+              </button>
+              <button id="confirmNewPracticeBtn" type="button">
+                New Practice
+              </button>
+            </div>
           </div>
 
           <div id="speechStatus" class="speech-status" aria-live="polite">
@@ -79,9 +101,18 @@
           <p class="eyebrow">Session finished</p>
           <h2>Speech completed!</h2>
           <p id="completionText">100% complete. You completed your speech.</p>
-          <button id="completionPracticeAgainBtn" type="button">
-            Practice Again
-          </button>
+          <div class="completion-actions">
+            <button id="completionPracticeAgainBtn" type="button">
+              Practice Again
+            </button>
+            <button
+              id="completionNewPracticeBtn"
+              class="secondary-btn"
+              type="button"
+            >
+              New Practice
+            </button>
+          </div>
         </section>
       </section>
     </div>

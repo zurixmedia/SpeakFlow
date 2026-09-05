@@ -16,6 +16,10 @@ const practiceAgainBtn =
   typeof document !== "undefined"
     ? document.getElementById("practiceAgainBtn")
     : null;
+const newPracticeBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("newPracticeBtn")
+    : null;
 const speechStatus =
   typeof document !== "undefined"
     ? document.getElementById("speechStatus")
@@ -62,12 +66,29 @@ const completionPracticeAgainBtn =
   typeof document !== "undefined"
     ? document.getElementById("completionPracticeAgainBtn")
     : null;
+const completionNewPracticeBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("completionNewPracticeBtn")
+    : null;
+const newPracticeConfirm =
+  typeof document !== "undefined"
+    ? document.getElementById("newPracticeConfirm")
+    : null;
+const cancelNewPracticeBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("cancelNewPracticeBtn")
+    : null;
+const confirmNewPracticeBtn =
+  typeof document !== "undefined"
+    ? document.getElementById("confirmNewPracticeBtn")
+    : null;
 
 let words = [];
 let currentIndex = 0;
 let previewIndex = 0;
 let recognition = null;
 let isListening = false;
+let suppressRecognitionEndStatus = false;
 let lastProcessedFinalTranscript = "";
 let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
@@ -79,11 +100,15 @@ function showPracticeView() {
   if (practiceView) practiceView.hidden = false;
   if (activePracticeView) activePracticeView.hidden = false;
   if (completionView) completionView.hidden = true;
+  if (newPracticeConfirm) newPracticeConfirm.hidden = true;
 }
 
 function showSetupView() {
   if (setupView) setupView.hidden = false;
   if (practiceView) practiceView.hidden = true;
+  if (activePracticeView) activePracticeView.hidden = true;
+  if (completionView) completionView.hidden = true;
+  if (newPracticeConfirm) newPracticeConfirm.hidden = true;
 }
 
 function showCompletedView() {
@@ -91,10 +116,78 @@ function showCompletedView() {
   if (practiceView) practiceView.hidden = false;
   if (activePracticeView) activePracticeView.hidden = true;
   if (completionView) completionView.hidden = false;
+  if (newPracticeConfirm) newPracticeConfirm.hidden = true;
 }
 
 function clearSetupError() {
   if (setupError) setupError.textContent = "";
+}
+
+function hideNewPracticeConfirm() {
+  if (newPracticeConfirm) {
+    newPracticeConfirm.hidden = true;
+  }
+}
+
+function showNewPracticeConfirm() {
+  if (newPracticeConfirm) {
+    newPracticeConfirm.hidden = false;
+  }
+
+  if (cancelNewPracticeBtn) {
+    cancelNewPracticeBtn.focus();
+  }
+}
+
+function hasActivePracticeProgress() {
+  return !sessionComplete && (currentIndex > 0 || previewIndex > 0 || isListening);
+}
+
+function resetSessionState() {
+  words = [];
+  currentIndex = 0;
+  previewIndex = 0;
+  lastProcessedFinalTranscript = "";
+  lastProcessedInterimTranscript = "";
+  sessionComplete = false;
+  lastScrollIndex = -1;
+  lastScrollSessionComplete = false;
+}
+
+function stopRecognition({ suppressStatus = false } = {}) {
+  if (recognition && isListening) {
+    suppressRecognitionEndStatus = suppressStatus;
+    recognition.stop();
+  }
+}
+
+function resetPracticeInterface() {
+  if (display) {
+    display.innerHTML = "";
+  }
+
+  updateTranscript("");
+  updateDebug("", "", false);
+  updateProgress();
+  setStatus("Microphone ready");
+}
+
+function resetToSetup({ clearInput = true } = {}) {
+  hideNewPracticeConfirm();
+  stopRecognition({ suppressStatus: true });
+  resetSessionState();
+  resetPracticeInterface();
+  clearSetupError();
+
+  if (clearInput && input) {
+    input.value = "";
+  }
+
+  showSetupView();
+
+  if (input) {
+    input.focus();
+  }
 }
 
 const SINGLE_WORD_ALIASES = {
@@ -484,7 +577,8 @@ function scrollToCurrentWord() {
 function completeSession() {
   sessionComplete = true;
   previewIndex = words.length;
-  stopListening();
+  hideNewPracticeConfirm();
+  stopRecognition({ suppressStatus: true });
   setStatus("✓ Speech complete");
   updateProgress();
   updateHighlight();
@@ -537,22 +631,20 @@ function renderScript() {
     return;
   }
 
-  stopListening();
+  hideNewPracticeConfirm();
+  stopRecognition({ suppressStatus: true });
   clearSetupError();
   updateTranscript("");
   display.innerHTML = "";
+  resetSessionState();
   const scriptText = input && input.value ? input.value.trim() : "";
   words = scriptText ? scriptText.split(/\s+/).filter(Boolean) : [];
-  currentIndex = 0;
-  previewIndex = 0;
-  lastProcessedFinalTranscript = "";
-  lastProcessedInterimTranscript = "";
-  sessionComplete = false;
-  lastScrollIndex = -1;
-  lastScrollSessionComplete = false;
   showPracticeView();
 
   if (!words.length) {
+    updateProgress();
+    updateDebug("", "", false);
+    setStatus("Microphone ready");
     return;
   }
 
@@ -738,6 +830,11 @@ function initSpeechRecognition() {
       micBtn.textContent = "Start Listening";
     }
 
+    if (suppressRecognitionEndStatus) {
+      suppressRecognitionEndStatus = false;
+      return;
+    }
+
     if (!sessionComplete) {
       setStatus("Microphone stopped");
     }
@@ -763,9 +860,7 @@ function startListening() {
 }
 
 function stopListening() {
-  if (recognition && isListening) {
-    recognition.stop();
-  }
+  stopRecognition({ suppressStatus: false });
 }
 
 function advanceWord() {
@@ -821,9 +916,42 @@ if (typeof document !== "undefined") {
     };
   }
 
+  if (newPracticeBtn) {
+    newPracticeBtn.onclick = () => {
+      if (hasActivePracticeProgress()) {
+        showNewPracticeConfirm();
+        return;
+      }
+
+      resetToSetup({ clearInput: true });
+    };
+  }
+
+  if (cancelNewPracticeBtn) {
+    cancelNewPracticeBtn.onclick = () => {
+      hideNewPracticeConfirm();
+
+      if (newPracticeBtn) {
+        newPracticeBtn.focus();
+      }
+    };
+  }
+
+  if (confirmNewPracticeBtn) {
+    confirmNewPracticeBtn.onclick = () => {
+      resetToSetup({ clearInput: true });
+    };
+  }
+
   if (completionPracticeAgainBtn) {
     completionPracticeAgainBtn.onclick = () => {
       renderScript();
+    };
+  }
+
+  if (completionNewPracticeBtn) {
+    completionNewPracticeBtn.onclick = () => {
+      resetToSetup({ clearInput: true });
     };
   }
 
