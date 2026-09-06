@@ -147,7 +147,9 @@ function showNewPracticeConfirm() {
 }
 
 function hasActivePracticeProgress() {
-  return !sessionComplete && (currentIndex > 0 || previewIndex > 0 || isListening);
+  return (
+    !sessionComplete && (currentIndex > 0 || previewIndex > 0 || isListening)
+  );
 }
 
 function resetSessionState() {
@@ -884,7 +886,10 @@ function initSpeechRecognition() {
   speechRecognition.lang = "en-US";
 
   speechRecognition.onstart = () => {
-    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+    if (
+      recognition !== speechRecognition ||
+      generation !== recognitionGeneration
+    ) {
       speechRecognition.abort();
       return;
     }
@@ -903,7 +908,10 @@ function initSpeechRecognition() {
   };
 
   speechRecognition.onresult = (event) => {
-    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+    if (
+      recognition !== speechRecognition ||
+      generation !== recognitionGeneration
+    ) {
       return;
     }
 
@@ -942,7 +950,10 @@ function initSpeechRecognition() {
   };
 
   speechRecognition.onerror = (event) => {
-    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+    if (
+      recognition !== speechRecognition ||
+      generation !== recognitionGeneration
+    ) {
       return;
     }
 
@@ -968,7 +979,8 @@ function initSpeechRecognition() {
         "Microphone permission denied. Please allow microphone access and try again.",
       "not-available": "Speech recognition is not available on this device.",
       "no-speech": "No speech was detected. Please try again.",
-      "audio-capture": "The microphone could not be accessed. Please try again.",
+      "audio-capture":
+        "The microphone could not be accessed. Please try again.",
       network:
         "Speech recognition is temporarily unavailable due to a network issue.",
       "service-unavailable":
@@ -978,11 +990,17 @@ function initSpeechRecognition() {
       aborted: "Listening was interrupted. Please try again.",
     };
 
-    setStatus(errorMessages[event.error] || "Speech recognition could not continue. Try again.");
+    setStatus(
+      errorMessages[event.error] ||
+        "Speech recognition could not continue. Try again.",
+    );
   };
 
   speechRecognition.onend = () => {
-    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+    if (
+      recognition !== speechRecognition ||
+      generation !== recognitionGeneration
+    ) {
       return;
     }
 
