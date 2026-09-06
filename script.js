@@ -93,6 +93,9 @@ let intentionalRecognitionStop = false;
 let recognitionRestartTimer = null;
 let recognitionFatalError = false;
 let recognitionStartPending = false;
+let recognitionSupported = null;
+let recognitionRetryCount = 0;
+let recognitionGeneration = 0;
 let lastProcessedFinalTranscript = "";
 let lastProcessedInterimTranscript = "";
 let sessionComplete = false;
@@ -168,17 +171,32 @@ function cancelRecognitionRestart() {
 function stopRecognition({ suppressStatus = false } = {}) {
   intentionalRecognitionStop = true;
   cancelRecognitionRestart();
+  recognitionGeneration += 1;
 
-  if (recognition && isListening) {
+  if (recognition && (isListening || recognitionStartPending)) {
     suppressRecognitionEndStatus = suppressStatus;
     try {
-      recognition.stop();
+      if (isListening) {
+        recognition.stop();
+      } else {
+        recognition.abort();
+      }
     } catch (error) {
       isListening = false;
     }
   }
 
+  isListening = false;
   recognitionStartPending = false;
+}
+
+function setReadyStatus() {
+  if (recognitionSupported === false) {
+    setStatus("Speech recognition is unavailable in this browser.");
+    return;
+  }
+
+  setStatus("Microphone ready");
 }
 
 function resetPracticeInterface() {
@@ -189,7 +207,7 @@ function resetPracticeInterface() {
   updateTranscript("");
   updateDebug("", "", false);
   updateProgress();
-  setStatus("Microphone ready");
+  setReadyStatus();
 }
 
 function resetToSetup({ clearInput = true } = {}) {
@@ -648,7 +666,7 @@ function completeSession() {
   previewIndex = words.length;
   hideNewPracticeConfirm();
   stopRecognition({ suppressStatus: true });
-  setStatus("✓ Speech complete");
+  setStatus("Speech complete");
   updateProgress();
   updateHighlight();
   if (completionText) {
@@ -837,8 +855,9 @@ function scheduleRecognitionRestart() {
       return;
     }
 
-    setStatus("Reconnecting microphone...");
-    startListening();
+    setStatus("Listening interrupted — trying to reconnect...");
+    recognitionRetryCount += 1;
+    startListening({ isRetry: true });
   }, 300);
 }
 
@@ -847,20 +866,34 @@ function initSpeechRecognition() {
     window.SpeechRecognition || window.webkitSpeechRecognition;
 
   if (!SpeechRecognitionCtor) {
-    setStatus("Speech recognition is not supported in this browser.");
+    recognitionSupported = false;
+    setReadyStatus();
     if (micBtn) {
       micBtn.disabled = true;
-      micBtn.textContent = "Microphone unavailable";
+      micBtn.textContent = "Speech unavailable";
     }
     return null;
   }
 
-  recognition = new SpeechRecognitionCtor();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = "en-US";
+  recognitionSupported = true;
+  const speechRecognition = new SpeechRecognitionCtor();
+  const generation = recognitionGeneration;
+  recognition = speechRecognition;
+  speechRecognition.continuous = true;
+  speechRecognition.interimResults = true;
+  speechRecognition.lang = "en-US";
 
-  recognition.onstart = () => {
+  speechRecognition.onstart = () => {
+    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+      speechRecognition.abort();
+      return;
+    }
+
+    if (intentionalRecognitionStop || sessionComplete) {
+      speechRecognition.abort();
+      return;
+    }
+
     recognitionStartPending = false;
     isListening = true;
     if (micBtn) {
@@ -869,7 +902,11 @@ function initSpeechRecognition() {
     setStatus("Listening...");
   };
 
-  recognition.onresult = (event) => {
+  speechRecognition.onresult = (event) => {
+    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+      return;
+    }
+
     let finalTranscript = "";
     let interimTranscript = "";
 
@@ -904,7 +941,11 @@ function initSpeechRecognition() {
     }
   };
 
-  recognition.onerror = (event) => {
+  speechRecognition.onerror = (event) => {
+    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+      return;
+    }
+
     recognitionStartPending = false;
     isListening = false;
     if (micBtn) {
@@ -927,18 +968,24 @@ function initSpeechRecognition() {
         "Microphone permission denied. Please allow microphone access and try again.",
       "not-available": "Speech recognition is not available on this device.",
       "no-speech": "No speech was detected. Please try again.",
+      "audio-capture": "The microphone could not be accessed. Please try again.",
       network:
         "Speech recognition is temporarily unavailable due to a network issue.",
+      "service-unavailable":
+        "The speech recognition service is unavailable. Please try again.",
       "service-not-allowed":
         "Microphone access is blocked. Please allow access and try again.",
+      aborted: "Listening was interrupted. Please try again.",
     };
 
-    setStatus(
-      errorMessages[event.error] || `Speech recognition error: ${event.error}`,
-    );
+    setStatus(errorMessages[event.error] || "Speech recognition could not continue. Try again.");
   };
 
-  recognition.onend = () => {
+  speechRecognition.onend = () => {
+    if (recognition !== speechRecognition || generation !== recognitionGeneration) {
+      return;
+    }
+
     recognitionStartPending = false;
     isListening = false;
     if (micBtn) {
@@ -953,7 +1000,8 @@ function initSpeechRecognition() {
     if (
       !sessionComplete &&
       !intentionalRecognitionStop &&
-      !recognitionFatalError
+      !recognitionFatalError &&
+      recognitionRetryCount < 3
     ) {
       scheduleRecognitionRestart();
       return;
@@ -964,10 +1012,10 @@ function initSpeechRecognition() {
     }
   };
 
-  return recognition;
+  return speechRecognition;
 }
 
-function startListening() {
+function startListening({ isRetry = false } = {}) {
   if (!recognition) {
     recognition = initSpeechRecognition();
   }
@@ -979,6 +1027,9 @@ function startListening() {
   cancelRecognitionRestart();
   intentionalRecognitionStop = false;
   recognitionFatalError = false;
+  if (!isRetry) {
+    recognitionRetryCount = 0;
+  }
   recognitionStartPending = true;
 
   try {
