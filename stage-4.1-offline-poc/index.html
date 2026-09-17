@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline Speech Test</title>
+    <style>
+      body { max-width: 680px; margin: 40px auto; padding: 0 20px; font: 16px system-ui, sans-serif; color: #172033; }
+      button { padding: 10px 16px; margin-right: 8px; cursor: pointer; }
+      button:disabled { cursor: not-allowed; opacity: 0.55; }
+      .status { margin: 22px 0 8px; font-weight: 700; }
+      .transcript { min-height: 100px; padding: 14px; border: 1px solid #c7cedb; white-space: pre-wrap; }
+      .note { color: #536176; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Offline Speech Test</h1>
+    <button id="startButton" type="button">Start Recording</button>
+    <button id="stopButton" type="button" disabled>Stop Recording</button>
+    <p class="status">Status: <span id="status">Ready</span></p>
+    <p>Transcript:</p>
+    <div id="transcript" class="transcript">No transcript yet.</div>
+    <p class="note">Audio is sent only to the local Vosk process at localhost:8765.</p>
+    <script>
+      const startButton = document.querySelector("#startButton");
+      const stopButton = document.querySelector("#stopButton");
+      const status = document.querySelector("#status");
+      const transcript = document.querySelector("#transcript");
+      let audioContext;
+      let source;
+      let processor;
+      let stream;
+      let chunks = [];
+      let sampleRate = 44100;
+      let startedAt = 0;
+
+      function setStatus(value) {
+        status.textContent = value;
+      }
+
+      function mergeChunks() {
+        const length = chunks.reduce((total, chunk) => total + chunk.length, 0);
+        const merged = new Float32Array(length);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        return merged;
+      }
+
+      function encodeWav(samples, rate) {
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+        const writeText = (offset, text) => [...text].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+        writeText(0, "RIFF");
+        view.setUint32(4, 36 + samples.length * 2, true);
+        writeText(8, "WAVE");
+        writeText(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, rate, true);
+        view.setUint32(28, rate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeText(36, "data");
+        view.setUint32(40, samples.length * 2, true);
+        for (let index = 0; index < samples.length; index += 1) {
+          const sample = Math.max(-1, Math.min(1, samples[index]));
+          view.setInt16(44 + index * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        }
+        return new Blob([view], { type: "audio/wav" });
+      }
+
+      async function startRecording() {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioContext = new AudioContext();
+          sampleRate = audioContext.sampleRate;
+          source = audioContext.createMediaStreamSource(stream);
+          processor = audioContext.createScriptProcessor(4096, 1, 1);
+          chunks = [];
+          processor.onaudioprocess = (event) => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+          source.connect(processor);
+          processor.connect(audioContext.destination);
+          startedAt = performance.now();
+          startButton.disabled = true;
+          stopButton.disabled = false;
+          transcript.textContent = "";
+          setStatus("Recording");
+        } catch (error) {
+          setStatus(`Error: ${error.message}`);
+        }
+      }
+
+      async function stopRecording() {
+        startButton.disabled = false;
+        stopButton.disabled = true;
+        processor?.disconnect();
+        source?.disconnect();
+        stream?.getTracks().forEach((track) => track.stop());
+        await audioContext?.close();
+        setStatus("Processing");
+        const audioSeconds = (performance.now() - startedAt) / 1000;
+        try {
+          const response = await fetch("/transcribe", { method: "POST", body: encodeWav(mergeChunks(), sampleRate) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "Local transcription failed");
+          transcript.textContent = result.text || "(No speech recognized)";
+          const factor = audioSeconds ? (result.processingSeconds / audioSeconds).toFixed(2) : "n/a";
+          setStatus(`Complete (${audioSeconds.toFixed(1)}s audio, ${result.processingSeconds.toFixed(1)}s processing, ${factor}x realtime)`);
+        } catch (error) {
+          setStatus(`Error: ${error.message}`);
+        }
+      }
+
+      startButton.onclick = startRecording;
+      stopButton.onclick = stopRecording;
+    </script>
+  </body>
+</html>
