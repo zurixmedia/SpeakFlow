@@ -1,7 +1,8 @@
+import base64
 import json
-import os
 import threading
 import time
+import uuid
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,8 @@ PORT = 8765
 
 SetLogLevel(-1)
 model = Model(str(MODEL_PATH))
+recognition_sessions = {}
+recognition_sessions_lock = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path != "/":
+        if self.path not in ("/", "/index.html"):
             self.send_error(404)
             return
         page = (ROOT / "index.html").read_bytes()
@@ -45,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(page)
 
     def do_POST(self):
-        if self.path != "/transcribe":
+        if self.path not in ("/transcribe", "/transcribe-chunk"):
             self.send_error(404)
             return
 
@@ -53,6 +56,35 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         audio = self.rfile.read(length)
         try:
+            if self.path == "/transcribe-chunk":
+                request = json.loads(audio.decode("utf-8"))
+                session_id = request.get("sessionId")
+                if not session_id:
+                    session_id = str(uuid.uuid4())
+                sample_rate = int(request.get("sampleRate", 44100))
+                pcm = base64.b64decode(request.get("pcm16", ""))
+                with recognition_sessions_lock:
+                    recognizer = recognition_sessions.get(session_id)
+                    if recognizer is None:
+                        recognizer = KaldiRecognizer(model, sample_rate)
+                        recognition_sessions[session_id] = recognizer
+                    accepted = recognizer.AcceptWaveform(pcm)
+                    result = json.loads(
+                        recognizer.Result() if accepted else recognizer.PartialResult()
+                    )
+                    if request.get("final"):
+                        result = json.loads(recognizer.FinalResult())
+                        recognition_sessions.pop(session_id, None)
+                self._send_json(200, {
+                    "sessionId": session_id,
+                    "text": result.get("text", ""),
+                    "partial": result.get("partial", ""),
+                    "final": bool(request.get("final")),
+                    "accepted": accepted,
+                    "processingSeconds": round(time.perf_counter() - started, 3),
+                })
+                return
+
             with wave.open(__import__("io").BytesIO(audio), "rb") as wav_file:
                 if wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
                     raise ValueError("Expected mono 16-bit PCM audio")

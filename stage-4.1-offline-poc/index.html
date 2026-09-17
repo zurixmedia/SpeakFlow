@@ -37,6 +37,11 @@
         color: #536176;
         font-size: 0.9rem;
       }
+      .metrics {
+        color: #536176;
+        font-size: 0.9rem;
+        white-space: pre-wrap;
+      }
     </style>
   </head>
   <body>
@@ -46,6 +51,7 @@
     <p class="status">Status: <span id="status">Ready</span></p>
     <p>Transcript:</p>
     <div id="transcript" class="transcript">No transcript yet.</div>
+    <p id="metrics" class="metrics">Incremental results: not started.</p>
     <p class="note">
       Audio is sent only to the local Vosk process at localhost:8765.
     </p>
@@ -61,6 +67,53 @@
       let chunks = [];
       let sampleRate = 44100;
       let startedAt = 0;
+      let sessionId = null;
+      let chunkCount = 0;
+      let firstPartialAt = null;
+      let incrementalText = "";
+
+      function floatToPcm16(samples) {
+        const pcm = new Int16Array(samples.length);
+        for (let index = 0; index < samples.length; index += 1) {
+          const sample = Math.max(-1, Math.min(1, samples[index]));
+          pcm[index] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+        }
+        return new Uint8Array(pcm.buffer);
+      }
+
+      function toBase64(bytes) {
+        let binary = "";
+        const blockSize = 0x8000;
+        for (let index = 0; index < bytes.length; index += blockSize) {
+          binary += String.fromCharCode(...bytes.subarray(index, index + blockSize));
+        }
+        return btoa(binary);
+      }
+
+      async function sendChunk(samples, final = false) {
+        const response = await fetch("/transcribe-chunk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            sampleRate,
+            pcm16: toBase64(floatToPcm16(samples)),
+            final,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Chunk recognition failed");
+        sessionId = result.sessionId;
+        chunkCount += 1;
+        const partial = result.partial || result.text || "";
+        if (partial && firstPartialAt === null) {
+          firstPartialAt = performance.now();
+        }
+        if (partial) {
+          incrementalText = partial;
+          transcript.textContent = `${incrementalText}\n\n[partial local result]`;
+        }
+      }
 
       function setStatus(value) {
         status.textContent = value;
@@ -116,8 +169,16 @@
           source = audioContext.createMediaStreamSource(stream);
           processor = audioContext.createScriptProcessor(4096, 1, 1);
           chunks = [];
-          processor.onaudioprocess = (event) =>
-            chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+          sessionId = null;
+          chunkCount = 0;
+          firstPartialAt = null;
+          incrementalText = "";
+          metrics.textContent = "Incremental results: waiting for local partial speech.";
+          processor.onaudioprocess = (event) => {
+            const samples = new Float32Array(event.inputBuffer.getChannelData(0));
+            chunks.push(samples);
+            sendChunk(samples).catch((error) => setStatus(`Error: ${error.message}`));
+          };
           source.connect(processor);
           processor.connect(audioContext.destination);
           startedAt = performance.now();
@@ -140,6 +201,7 @@
         setStatus("Processing");
         const audioSeconds = (performance.now() - startedAt) / 1000;
         try {
+          await sendChunk(new Float32Array(), true);
           const response = await fetch("/transcribe", {
             method: "POST",
             body: encodeWav(mergeChunks(), sampleRate),
@@ -151,6 +213,10 @@
           const factor = audioSeconds
             ? (result.processingSeconds / audioSeconds).toFixed(2)
             : "n/a";
+          const partialLatency = firstPartialAt === null
+            ? "none observed"
+            : `${((firstPartialAt - startedAt) / 1000).toFixed(2)}s`;
+          metrics.textContent = `Chunks: ${chunkCount}\nFirst partial result: ${partialLatency}\nFinal batch: ${result.processingSeconds.toFixed(1)}s for ${audioSeconds.toFixed(1)}s audio (${factor}x realtime)\nIncremental result before stop: ${incrementalText || "none"}`;
           setStatus(
             `Complete (${audioSeconds.toFixed(1)}s audio, ${result.processingSeconds.toFixed(1)}s processing, ${factor}x realtime)`,
           );
