@@ -60,6 +60,7 @@
       const stopButton = document.querySelector("#stopButton");
       const status = document.querySelector("#status");
       const transcript = document.querySelector("#transcript");
+      const metrics = document.querySelector("#metrics");
       let audioContext;
       let source;
       let processor;
@@ -71,6 +72,9 @@
       let chunkCount = 0;
       let firstPartialAt = null;
       let incrementalText = "";
+      let chunkQueue = Promise.resolve();
+      let pendingChunks = [];
+      let pendingSampleCount = 0;
 
       function floatToPcm16(samples) {
         const pcm = new Int16Array(samples.length);
@@ -85,7 +89,9 @@
         let binary = "";
         const blockSize = 0x8000;
         for (let index = 0; index < bytes.length; index += blockSize) {
-          binary += String.fromCharCode(...bytes.subarray(index, index + blockSize));
+          binary += String.fromCharCode(
+            ...bytes.subarray(index, index + blockSize),
+          );
         }
         return btoa(binary);
       }
@@ -102,7 +108,8 @@
           }),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Chunk recognition failed");
+        if (!response.ok)
+          throw new Error(result.error || "Chunk recognition failed");
         sessionId = result.sessionId;
         chunkCount += 1;
         const partial = result.partial || result.text || "";
@@ -115,6 +122,12 @@
         }
       }
 
+      function queueChunk(samples, final = false) {
+        const request = chunkQueue.then(() => sendChunk(samples, final));
+        chunkQueue = request.catch(() => {});
+        return request;
+      }
+
       function setStatus(value) {
         status.textContent = value;
       }
@@ -124,6 +137,20 @@
         const merged = new Float32Array(length);
         let offset = 0;
         for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        return merged;
+      }
+
+      function mergeFloatChunks(sourceChunks) {
+        const length = sourceChunks.reduce(
+          (total, chunk) => total + chunk.length,
+          0,
+        );
+        const merged = new Float32Array(length);
+        let offset = 0;
+        for (const chunk of sourceChunks) {
           merged.set(chunk, offset);
           offset += chunk.length;
         }
@@ -173,11 +200,26 @@
           chunkCount = 0;
           firstPartialAt = null;
           incrementalText = "";
-          metrics.textContent = "Incremental results: waiting for local partial speech.";
+          chunkQueue = Promise.resolve();
+          pendingChunks = [];
+          pendingSampleCount = 0;
+          metrics.textContent =
+            "Incremental results: waiting for local partial speech.";
           processor.onaudioprocess = (event) => {
-            const samples = new Float32Array(event.inputBuffer.getChannelData(0));
+            const samples = new Float32Array(
+              event.inputBuffer.getChannelData(0),
+            );
             chunks.push(samples);
-            sendChunk(samples).catch((error) => setStatus(`Error: ${error.message}`));
+            pendingChunks.push(samples);
+            pendingSampleCount += samples.length;
+            if (pendingSampleCount >= sampleRate) {
+              const pending = pendingChunks;
+              pendingChunks = [];
+              pendingSampleCount = 0;
+              queueChunk(mergeFloatChunks(pending)).catch((error) =>
+                setStatus(`Error: ${error.message}`),
+              );
+            }
           };
           source.connect(processor);
           processor.connect(audioContext.destination);
@@ -201,7 +243,13 @@
         setStatus("Processing");
         const audioSeconds = (performance.now() - startedAt) / 1000;
         try {
-          await sendChunk(new Float32Array(), true);
+          if (pendingSampleCount > 0) {
+            await queueChunk(mergeFloatChunks(pendingChunks));
+            pendingChunks = [];
+            pendingSampleCount = 0;
+          }
+          await chunkQueue;
+          await queueChunk(new Float32Array(), true);
           const response = await fetch("/transcribe", {
             method: "POST",
             body: encodeWav(mergeChunks(), sampleRate),
@@ -213,9 +261,10 @@
           const factor = audioSeconds
             ? (result.processingSeconds / audioSeconds).toFixed(2)
             : "n/a";
-          const partialLatency = firstPartialAt === null
-            ? "none observed"
-            : `${((firstPartialAt - startedAt) / 1000).toFixed(2)}s`;
+          const partialLatency =
+            firstPartialAt === null
+              ? "none observed"
+              : `${((firstPartialAt - startedAt) / 1000).toFixed(2)}s`;
           metrics.textContent = `Chunks: ${chunkCount}\nFirst partial result: ${partialLatency}\nFinal batch: ${result.processingSeconds.toFixed(1)}s for ${audioSeconds.toFixed(1)}s audio (${factor}x realtime)\nIncremental result before stop: ${incrementalText || "none"}`;
           setStatus(
             `Complete (${audioSeconds.toFixed(1)}s audio, ${result.processingSeconds.toFixed(1)}s processing, ${factor}x realtime)`,
